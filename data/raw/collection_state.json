@@ -1,0 +1,18 @@
+{
+  "run_started_at": "2026-06-29T18:32:57.836625+00:00",
+  "run_finished_at": "2026-06-29T18:33:22.661465+00:00",
+  "mode": "fresh",
+  "country": "us",
+  "apps_requested": 20,
+  "apps_resolved": 20,
+  "existing_reviews_before_run": 0,
+  "new_reviews_this_run": 10000,
+  "total_reviews_after_run": 10000,
+  "target_reviews": 10000,
+  "max_new_reviews": null,
+  "per_app": 500,
+  "max_pages": 10,
+  "output": "data/raw/appstore_reviews_raw.jsonl",
+  "raw_csv_output": "data/raw/apple_reviews_raw.csv",
+  "metadata_output": "data/raw/app_metadata.jsonl"
+}

@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.matplotlib/
+.cache/
+data/raw/*
+!data/raw/apple_reviews_raw.csv
+!data/raw/collection_state.json
+data/processed/*
+!data/processed/apple_reviews_clean.csv
+!data/processed/apple_reviews_analyzed.csv
+!data/processed/apple_reviews_analyzed.parquet
+reports/figures/
+logs/

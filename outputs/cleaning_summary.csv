@@ -1,0 +1,2 @@
+raw_count,clean_count,duplicate_count,missing_text_count,missing_title_count,missing_version_count,exact_duplicate_count,review_id_duplicate_count,content_duplicate_count,invalid_rating_count,invalid_date_count,invalid_app_id_count,invalid_or_empty_removed_count
+10000,10000,0,0,2,0,0,0,0,0,0,0,0

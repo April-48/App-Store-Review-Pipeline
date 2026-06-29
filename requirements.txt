@@ -1,0 +1,8 @@
+pandas>=2.0.0
+requests>=2.31.0
+tqdm>=4.66.0
+matplotlib>=3.7.0
+seaborn>=0.13.0
+pyarrow>=14.0.0
+langdetect>=1.0.9
+PyYAML>=6.0.0

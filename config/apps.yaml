@@ -1,0 +1,100 @@
+apps:
+  - app_name: ChatGPT
+    app_id: 6448311069
+    category: Productivity
+    country: us
+
+  - app_name: Facebook
+    app_id: 284882215
+    category: Social
+    country: us
+
+  - app_name: WhatsApp Messenger
+    app_id: 310633997
+    category: Social
+    country: us
+
+  - app_name: Walmart
+    app_id: 338137227
+    category: Shopping
+    country: us
+
+  - app_name: Snapchat
+    app_id: 447188370
+    category: Social
+    country: us
+
+  - app_name: Spotify
+    app_id: 324684580
+    category: Music
+    country: us
+
+  - app_name: Netflix
+    app_id: 363590051
+    category: Entertainment
+    country: us
+
+  - app_name: YouTube
+    app_id: 544007664
+    category: Entertainment
+    country: us
+
+  - app_name: Amazon Shopping
+    app_id: 297606951
+    category: Shopping
+    country: us
+
+  - app_name: Target
+    app_id: 297430070
+    category: Shopping
+    country: us
+
+  - app_name: PayPal
+    app_id: 283646709
+    category: Finance
+    country: us
+
+  - app_name: Chase Mobile
+    app_id: 298867247
+    category: Finance
+    country: us
+
+  - app_name: MyFitnessPal
+    app_id: 341232718
+    category: Health
+    country: us
+
+  - app_name: Calm
+    app_id: 571800810
+    category: Health
+    country: us
+
+  - app_name: Uber
+    app_id: 368677368
+    category: Travel
+    country: us
+
+  - app_name: Airbnb
+    app_id: 401626263
+    category: Travel
+    country: us
+
+  - app_name: Coursera
+    app_id: 736535961
+    category: Education
+    country: us
+
+  - app_name: DoorDash
+    app_id: 719972451
+    category: Food
+    country: us
+
+  - app_name: Starbucks
+    app_id: 331177714
+    category: Food
+    country: us
+
+  - app_name: Google Maps
+    app_id: 585027354
+    category: Navigation
+    country: us
