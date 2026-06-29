@@ -1,10 +1,8 @@
 # Apple App Store Reviews EDA Findings
 
-Generated at: 2026-06-26 00:30:35 UTC
-
 ## Objective
 
-Evaluate whether Apple App Store reviews are a strong enough source for the next data pipeline phase.
+For this EDA, I wanted to see whether Apple App Store reviews are a strong enough data source for the next part of the data pipeline project.
 
 ## Dataset Snapshot
 
@@ -36,7 +34,7 @@ Evaluate whether Apple App Store reviews are a strong enough source for the next
 
 ## Timestamp Coverage
 
-The collector uses Apple's most recent review feed, so the dataset is expected to lean toward recent reviews for high-volume apps.
+The collector uses Apple's most recent review feed, so I expected the dataset to lean more toward recent reviews, especially for apps with a lot of review activity.
 
 ![Monthly review volume](figures/monthly_reviews.png)
 
@@ -121,7 +119,7 @@ Top apps:
 
 ## Language and Formatting
 
-Detected language counts. Rows beyond the configured language sample size are marked as not_sampled.
+For language detection, the configured sample did not produce detailed language labels in this run. Because of that, the language result is something I would want to improve before doing language-specific analysis.
 
 | Value | Count |
 |---|---:|
@@ -137,18 +135,18 @@ Detected language counts. Rows beyond the configured language sample size are ma
 
 ## Data Quality Concerns
 
-- Apple's public review feed can change or throttle access, so the collection layer should keep retries, logging, and raw data snapshots.
-- The feed is sorted by most recent reviews, so this MVP is better for current customer feedback than for long-term historical analysis.
-- App selection affects category balance. If downstream modeling needs broad coverage, keep expanding the app seed list.
-- User names and user profile URIs should be treated as potentially sensitive and removed or hashed before broader sharing.
-- Short reviews may add little semantic value for topic modeling or bug extraction, but they are still useful for rating and satisfaction analysis.
+- Apple's public review feed can change or throttle access, so I would keep retries, logging, and raw data snapshots in the collection step.
+- Since the feed is sorted by most recent reviews, this version of the dataset is better for current customer feedback than for long-term historical analysis.
+- The apps I choose affect the category balance. If the later model needs wider coverage, I should keep expanding the app seed list.
+- User names and user profile URIs should be treated as sensitive and removed or hashed before sharing the data more broadly.
+- Short reviews may not help much with topic modeling or bug extraction, but they can still be useful for ratings and overall satisfaction.
 
 ## Suitability Assessment
 
-If the dataset has 10k+ rows, broad app/category coverage, low missing review text, and acceptable duplicate rates, it is suitable for the next MVP pipeline stage. If it falls short, the next step is to add more apps, collect additional countries, or lower per-app concentration.
+My main standard for this dataset is whether it has enough rows, enough app/category variety, very little missing review text, and a low duplicate rate. If it meets those conditions, I would consider it suitable for the next pipeline stage. If not, the next step would be to add more apps, collect more countries, or reduce how much the dataset depends on only a few apps.
 
 ## Next Steps
 
-- Expand app seeds by category and country.
-- Add incremental collection so future runs append only new reviews.
+- Expand the app seed list by category and country.
+- Add incremental collection so future runs only append new reviews.
 - Add topic modeling, sentiment analysis, bug/feature-request classification, and language-specific filtering.

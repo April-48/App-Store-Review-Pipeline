@@ -1,18 +1,16 @@
 # Apple App Store Reviews EDA
 
-Generated at: 2026-06-29 18:36:27 UTC
-
 ## 1. Objective
 
-Build a reproducible collect -> clean -> analyze pipeline to decide whether Apple App Store reviews are usable for downstream analysis.
+In this project, I built a collect -> clean -> analyze pipeline for Apple App Store reviews. The main goal was to check whether these reviews are good enough to use for later analysis, such as sentiment analysis, topic modeling, or finding common user complaints.
 
 ## 2. Data Collection Method
 
-- App seeds are stored in `config/apps.yaml` with app name, App Store ID, category, and country.
-- The collector resolves app metadata through Apple's public iTunes endpoints and pulls recent customer review RSS pages.
-- Each record includes `collected_at` so repeated runs can support incremental ingestion and freshness checks.
-- Raw delivery CSV: `data/raw/apple_reviews_raw.csv`.
-- Cleaned dataset: `data/processed/apple_reviews_clean.csv`.
+- I stored the app list in `config/apps.yaml`, including the app name, App Store ID, category, and country.
+- The collection script looks up app metadata through Apple's public iTunes endpoints and then pulls recent customer review RSS pages.
+- I kept a `collected_at` field in each row so future runs can check when the data was collected and avoid mixing old and new data too blindly.
+- Raw CSV file: `data/raw/apple_reviews_raw.csv`.
+- Cleaned CSV file: `data/processed/apple_reviews_clean.csv`.
 
 ## 3. Dataset Overview
 
@@ -29,7 +27,7 @@ Build a reproducible collect -> clean -> analyze pipeline to decide whether Appl
 
 ### A. Overall Dataset Summary
 
-The dataset covers multiple consumer app categories and includes the core fields needed for rating, text, freshness, and data-quality analysis.
+Overall, the dataset covers several common app categories and has the main fields I need for this EDA: ratings, review text, dates, app names, and a few data-quality fields.
 
 ### B. Rating Distribution
 
@@ -43,7 +41,7 @@ The dataset covers multiple consumer app categories and includes the core fields
 
 - Five-star reviews: 4,451 (44.51%).
 - One- and two-star reviews: 4,297 (42.97%).
-- Rating suitability: Yes. The dataset contains enough low-rating and high-rating reviews to support sentiment/topic analysis.
+- Rating suitability: Yes. The dataset has a lot of both low-rating and high-rating reviews, which is useful because the later analysis will not only be looking at one type of user opinion.
 
 ![Rating distribution](../outputs/charts/rating_distribution.png)
 
@@ -60,7 +58,7 @@ The dataset covers multiple consumer app categories and includes the core fields
 
 - Oldest review date: 2024-02-20T15:30:14+00:00.
 - Latest review date: 2026-06-28T13:18:16+00:00.
-- The public review feed is recent-first, making it suitable for recurring ingestion and freshness monitoring.
+- Since the public review feed is recent-first, this data is especially useful for tracking newer feedback over time.
 
 ![Reviews over time](../outputs/charts/reviews_over_time.png)
 
@@ -165,20 +163,20 @@ The dataset covers multiple consumer app categories and includes the core fields
 
 ## 5. Data Quality Findings
 
-- The dataset has the fields needed for basic sentiment, topic, freshness, and app/category coverage analysis.
-- Short low-information reviews should be filtered or downweighted for topic modeling.
-- Multilingual content should be routed through language-specific analysis or filtered for English-only models.
-- Duplicate checks should run on every ingestion because repeated public-feed pulls can overlap.
+- I think the dataset has the basic fields needed for sentiment analysis, topic analysis, freshness checks, and app/category comparisons.
+- Very short reviews are probably not useful for topic modeling, so I would either filter them out or give them less weight.
+- Some reviews are not in English, so I would need to either analyze them by language or filter to English before using an English-only model.
+- Duplicate checks should still run every time new data is collected because repeated pulls from the public feed can overlap.
 
 ## 6. Risks / Limitations
 
-- Apple's public endpoints can change, throttle, or return fewer pages than requested.
-- The review feed is recent-first and is not a complete historical archive.
-- App seed selection can bias category coverage and rating mix.
-- User names should be treated as potentially sensitive if data is shared outside this local project.
+- Apple's public endpoints are not controlled by this project, so they could change, throttle requests, or return fewer pages than expected.
+- The review feed is recent-first, so this should not be treated as a full historical dataset.
+- The apps I selected affect the category balance and rating mix, so the results may be biased toward those app types.
+- User names should be treated carefully if this data is ever shared outside the local project.
 
 ## 7. Recommendation for Next Pipeline Stage
 
-Is this dataset strong enough for downstream use? Yes. Based on the EDA, this dataset is strong enough for the next MVP pipeline stage.
+Is this dataset strong enough for the next stage? Yes. Based on this EDA, I think the dataset is strong enough to continue with the next version of the pipeline.
 
-Recommended next stage: keep the recurring ingestion wrapper, expand app/category seeds as needed, then add sentiment analysis, topic modeling, and issue/request classification on top of the cleaned dataset.
+For the next step, I would keep the recurring collection process, add more apps or categories if needed, and then build sentiment analysis, topic modeling, and issue/request classification on top of the cleaned dataset.

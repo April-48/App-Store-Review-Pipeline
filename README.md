@@ -38,10 +38,16 @@ collect -> clean -> analyze -> document -> decide whether the source is usable
 │   ├── cleaning_summary.csv
 │   └── summary_stats.csv
 └── reports/
-    └── apple_app_store_reviews_eda.md
+    ├── apple_app_store_reviews_eda.md
+    └── appstore_eda_findings.md
 ```
 
 The thin scripts in `scripts/` call reusable modules in `appstore_pipeline/`, so collection, cleaning, and analysis logic can be tested or extended independently.
+
+## Reports
+
+- [Main EDA report](reports/apple_app_store_reviews_eda.md)
+- [EDA findings summary](reports/appstore_eda_findings.md)
 
 ## Setup
 
