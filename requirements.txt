@@ -6,3 +6,7 @@ seaborn>=0.13.0
 pyarrow>=14.0.0
 langdetect>=1.0.9
 PyYAML>=6.0.0
+sqlalchemy>=2.0.0
+psycopg[binary]>=3.1.0
+python-dotenv>=1.0.0
+pytest>=8.0.0

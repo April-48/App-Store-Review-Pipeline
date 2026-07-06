@@ -14,14 +14,22 @@ collect -> clean -> analyze -> document -> decide whether the source is usable
 .
 ├── README.md
 ├── requirements.txt
+├── docker-compose.yml
 ├── config/
 │   ├── apps.yaml
 │   └── app_queries.csv
+├── db/
+│   ├── schema.sql
+│   └── README.md
+├── docs/
+│   └── database_schema.md
 ├── appstore_pipeline/
 │   ├── apple_api.py
 │   ├── collector.py
 │   ├── cleaning.py
 │   ├── analysis.py
+│   ├── db/
+│   │   └── load_reviews.py
 │   └── *_cli.py
 ├── data/
 │   ├── raw/
@@ -37,9 +45,11 @@ collect -> clean -> analyze -> document -> decide whether the source is usable
 │   ├── charts/
 │   ├── cleaning_summary.csv
 │   └── summary_stats.csv
-└── reports/
-    ├── apple_app_store_reviews_eda.md
-    └── appstore_eda_findings.md
+├── reports/
+│   ├── apple_app_store_reviews_eda.md
+│   └── appstore_eda_findings.md
+└── tests/
+    └── test_schema.py
 ```
 
 The thin scripts in `scripts/` call reusable modules in `appstore_pipeline/`, so collection, cleaning, and analysis logic can be tested or extended independently.
@@ -48,6 +58,12 @@ The thin scripts in `scripts/` call reusable modules in `appstore_pipeline/`, so
 
 - [Main EDA report](reports/apple_app_store_reviews_eda.md)
 - [EDA findings summary](reports/appstore_eda_findings.md)
+
+## Database Schema Design
+
+The pipeline now includes an initial SQL-based database schema design under `db/schema.sql` and `docs/database_schema.md`.
+
+The schema separates source metadata, app metadata, ingestion runs, raw review records, cleaned review records, and data quality flags. This makes the storage layer more traceable and extensible for future analysis and modeling.
 
 ## Setup
 
