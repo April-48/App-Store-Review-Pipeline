@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: appstore_reviews_postgres
+    environment:
+      POSTGRES_DB: appstore_reviews
+      POSTGRES_USER: appstore_user
+      POSTGRES_PASSWORD: appstore_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
