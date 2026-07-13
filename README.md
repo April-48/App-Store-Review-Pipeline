@@ -1,11 +1,17 @@
 # Apple App Store Review Pipeline
 
-This repo is a reproducible data collection, cleaning, and EDA project for validating Apple App Store reviews as a downstream data source.
+This repo is a reproducible data collection, cleaning, database loading, and EDA project for validating Apple App Store reviews as a downstream data source.
 
 It is intentionally not a user-facing app. The MVP flow is:
 
 ```text
 collect -> clean -> analyze -> document -> decide whether the source is usable
+```
+
+The database-backed flow is:
+
+```text
+Apple App Store -> raw snapshot -> cleaning -> PostgreSQL -> validation summary -> EDA/report
 ```
 
 ## Project Structure
@@ -49,7 +55,8 @@ collect -> clean -> analyze -> document -> decide whether the source is usable
 │   ├── apple_app_store_reviews_eda.md
 │   └── appstore_eda_findings.md
 └── tests/
-    └── test_schema.py
+    ├── test_schema.py
+    └── test_db_loader.py
 ```
 
 The thin scripts in `scripts/` call reusable modules in `appstore_pipeline/`, so collection, cleaning, and analysis logic can be tested or extended independently.
@@ -61,9 +68,9 @@ The thin scripts in `scripts/` call reusable modules in `appstore_pipeline/`, so
 
 ## Database Schema Design
 
-The pipeline now includes an initial SQL-based database schema design under `db/schema.sql` and `docs/database_schema.md`.
+The pipeline now includes a SQL-based database schema and a working PostgreSQL loader under `db/schema.sql`, `docs/database_schema.md`, and `appstore_pipeline/db/load_reviews.py`.
 
-The schema separates source metadata, app metadata, ingestion runs, raw review records, cleaned review records, and data quality flags. This makes the storage layer more traceable and extensible for future analysis and modeling.
+The schema separates source metadata, app metadata, ingestion runs, raw review records, cleaned review records, data quality flags, and ingestion errors. This makes the storage layer traceable, idempotent, and extensible for future analysis and modeling.
 
 ## Setup
 
@@ -177,6 +184,39 @@ The report covers:
 - duplicate detection
 - language and formatting issues
 - final recommendation for downstream use
+
+## 5. Load Reviews into PostgreSQL
+
+Start PostgreSQL:
+
+```bash
+docker compose up -d
+psql postgresql://appstore_user:appstore_password@localhost:5432/appstore_reviews -f db/schema.sql
+```
+
+Run a controlled batch first:
+
+```bash
+.venv/bin/python -m appstore_pipeline.db.load_reviews \
+  --raw-csv data/raw/apple_reviews_raw.csv \
+  --clean-csv data/processed/apple_reviews_clean.csv \
+  --batch-size 100 \
+  --summary-out outputs/db_load_summary.json
+```
+
+Then repeat the same command to verify idempotent loading against the existing database. The second run should create a new ingestion run, count duplicate review IDs or repeated content, avoid duplicate raw review inserts, and keep `raw_reviews -> cleaned_reviews -> review_quality_flags` relationships intact.
+
+The loader records:
+
+- source, app, and category metadata
+- ingestion run status and row counters
+- immutable raw review records
+- cleaned review records linked to raw reviews
+- quality flags for missing or low-quality fields
+- duplicate, missing, excluded, and failed rows in `ingestion_errors`
+- JSON load summary in `outputs/db_load_summary.json`
+
+Helpful validation queries are documented in [db/README.md](db/README.md).
 
 ## Incremental Ingestion
 

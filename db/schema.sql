@@ -56,8 +56,11 @@ CREATE TABLE ingestion_runs (
 
     raw_rows_collected INTEGER DEFAULT 0,
     rows_inserted INTEGER DEFAULT 0,
+    rows_cleaned INTEGER DEFAULT 0,
     rows_duplicate INTEGER DEFAULT 0,
+    rows_excluded INTEGER DEFAULT 0,
     rows_failed INTEGER DEFAULT 0,
+    rows_quality_flags INTEGER DEFAULT 0,
 
     error_message TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -176,3 +179,45 @@ ON review_quality_flags (raw_review_id);
 
 CREATE INDEX idx_quality_flags_cleaned_review_id
 ON review_quality_flags (cleaned_review_id);
+
+CREATE UNIQUE INDEX uq_quality_flags_raw_type_field
+ON review_quality_flags (raw_review_id, flag_type, COALESCE(field_name, ''))
+WHERE raw_review_id IS NOT NULL AND cleaned_review_id IS NULL;
+
+CREATE UNIQUE INDEX uq_quality_flags_cleaned_type_field
+ON review_quality_flags (cleaned_review_id, flag_type, COALESCE(field_name, ''))
+WHERE cleaned_review_id IS NOT NULL;
+
+CREATE TABLE ingestion_errors (
+    error_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+    run_id UUID NOT NULL REFERENCES ingestion_runs(run_id),
+    app_id BIGINT REFERENCES apps(app_id),
+    raw_review_id BIGINT REFERENCES raw_reviews(raw_review_id),
+
+    external_review_id TEXT,
+    pipeline_stage TEXT NOT NULL CHECK (
+        pipeline_stage IN (
+            'collection',
+            'validation',
+            'cleaning',
+            'database_insert',
+            'deduplication'
+        )
+    ),
+    error_type TEXT NOT NULL,
+    severity TEXT NOT NULL CHECK (severity IN ('info', 'warning', 'error')),
+    error_message TEXT,
+    raw_payload JSONB,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_ingestion_errors_run_id
+ON ingestion_errors (run_id);
+
+CREATE INDEX idx_ingestion_errors_stage
+ON ingestion_errors (pipeline_stage);
+
+CREATE INDEX idx_ingestion_errors_type
+ON ingestion_errors (error_type);
