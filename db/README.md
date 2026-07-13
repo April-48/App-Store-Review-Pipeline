@@ -55,6 +55,19 @@ python -m appstore_pipeline.db.load_reviews \
 
 The loader reads `DATABASE_URL` from the environment. Copy `.env.example` to `.env` for local development.
 
+## Incremental Automation
+
+`scripts/pull_incremental.sh` includes the PostgreSQL loading step after cleaning:
+
+```text
+append collection -> cleaning -> PostgreSQL load -> EDA/report generation
+```
+
+By default, the script loads `data/raw/apple_reviews_raw.csv` and
+`data/processed/apple_reviews_clean.csv` into PostgreSQL on every incremental run.
+Set `DB_LOAD_ENABLED=0` for a file-only run, or set `DB_BATCH_SIZE=100` to limit the
+database load during a controlled scheduled test.
+
 ## Database Integration Behavior
 
 The loader now performs the database-backed ingestion step after collection and cleaning:

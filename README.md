@@ -230,14 +230,23 @@ Append mode keeps existing raw output and adds only unseen reviews:
   --max-new-reviews 1000
 
 .venv/bin/python scripts/clean_reviews.py
+.venv/bin/python -m appstore_pipeline.db.load_reviews \
+  --raw-csv data/raw/apple_reviews_raw.csv \
+  --clean-csv data/processed/apple_reviews_clean.csv
 .venv/bin/python scripts/analyze_reviews.py
 ```
 
-The `collected_at` column is preserved for recurring ingestion and freshness checks.
+The `collected_at` column is preserved for recurring ingestion and freshness checks. PostgreSQL loading is idempotent, so repeated incremental runs create a new `ingestion_runs` record without duplicating existing `raw_reviews`.
 
 ## Scheduler Wrapper
 
-`scripts/pull_incremental.sh` runs append collection followed by cleaning and analysis. It is suitable for cron or launchd once the virtual environment exists.
+`scripts/pull_incremental.sh` runs append collection, cleaning, PostgreSQL loading, and analysis. It is suitable for cron or launchd once the virtual environment exists and PostgreSQL is reachable.
+
+Useful scheduler environment variables:
+
+- `DB_LOAD_ENABLED=0` skips PostgreSQL loading for file-only runs.
+- `DB_BATCH_SIZE=100` limits the database load for a controlled scheduled test.
+- `DB_LOAD_SUMMARY=outputs/db_load_summary.json` changes the loader summary path.
 
 ## Notes
 
