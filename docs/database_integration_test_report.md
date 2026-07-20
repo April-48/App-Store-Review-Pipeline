@@ -28,7 +28,7 @@ the duplicate test harder to trust.
 - Number of apps in the batch: 3
 - Number of raw review records: 50
 - Test date: 2026-07-20
-- Branch: `basic-database-integration`
+- Branch: `controlled-postgres-e2e`
 - Base commit before this patch: `9880b87`
 
 The fixture includes normal rows and a few intentionally messy rows. I included
@@ -222,6 +222,66 @@ loads.
 | Reviews without a valid ingestion run | 0 |
 
 All relationship checks returned `0`, so there were no orphan records found.
+
+## Extra Test Cases
+
+After the main controlled load test, I also ran a few extra checks to make sure
+the loader handles common follow-up cases.
+
+### Full Test Suite
+
+I ran the full pytest suite:
+
+```bash
+.venv/bin/python -m pytest
+```
+
+Result:
+
+```text
+14 passed
+```
+
+### Raw-Only Load
+
+I added a test for loading raw records without a clean CSV. This matters because
+sometimes the pipeline may save raw data first and clean it later.
+
+The expected behavior is:
+
+- raw records are saved
+- no cleaned records are created
+- the raw rows are not incorrectly marked as cleaning exclusions
+- no cleaning error records are created just because the clean file is missing
+
+The test passed with:
+
+| Item | Count |
+| --- | ---: |
+| Raw records inserted | 2 |
+| Cleaned records inserted | 0 |
+| Cleaning exclusions | 0 |
+| Error records | 0 |
+
+### New Cleaning Version
+
+I also added a test for running the same raw reviews with a new cleaning version.
+This checks that the database can keep more than one cleaned version of the same
+raw review when the cleaning logic changes later.
+
+The expected behavior is:
+
+- the raw reviews are not inserted again
+- the second cleaning version can create new cleaned records
+- both cleaning versions stay linked to the same raw reviews
+
+The test passed with:
+
+| Item | Count |
+| --- | ---: |
+| Raw records after both loads | 2 |
+| Cleaned records after both loads | 4 |
+| Cleaning versions saved | 2 |
 
 ## Conclusion
 

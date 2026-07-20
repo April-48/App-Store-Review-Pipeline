@@ -210,10 +210,78 @@ def test_raw_rows_excluded_by_cleaning_are_recorded(loader_conn) -> None:
     ) == 1
 
 
+def test_raw_only_load_does_not_mark_rows_as_cleaning_exclusions(loader_conn) -> None:
+    rows = [
+        review_row(review_id="raw-only-1", review_text="Stored without clean output"),
+        review_row(review_id="raw-only-2", review_text="Another raw only row"),
+    ]
+
+    with loader_conn.begin():
+        _, stats = run_loader_batch(
+            loader_conn,
+            rows,
+            clean_rows=[],
+            record_exclusions=False,
+        )
+
+    assert stats["raw_inserted"] == 2
+    assert stats["cleaned_inserted"] == 0
+    assert stats["cleaned_excluded"] == 0
+    assert stats["ingestion_errors"] == 0
+    assert scalar(loader_conn, "SELECT COUNT(*) FROM raw_reviews") == 2
+    assert scalar(loader_conn, "SELECT COUNT(*) FROM cleaned_reviews") == 0
+    assert scalar(
+        loader_conn,
+        """
+        SELECT COUNT(*)
+        FROM ingestion_errors
+        WHERE pipeline_stage = 'cleaning'
+        """,
+    ) == 0
+
+
+def test_new_cleaning_version_can_create_new_cleaned_records(loader_conn) -> None:
+    rows = [
+        review_row(review_id="versioned-1", review_text="Useful versioned review"),
+        review_row(review_id="versioned-2", review_text="Second versioned review"),
+    ]
+
+    with loader_conn.begin():
+        _, stats_1 = run_loader_batch(
+            loader_conn,
+            rows,
+            cleaning_version="test_clean_v1",
+        )
+    with loader_conn.begin():
+        _, stats_2 = run_loader_batch(
+            loader_conn,
+            rows,
+            cleaning_version="test_clean_v2",
+        )
+
+    assert stats_1["raw_inserted"] == 2
+    assert stats_1["cleaned_inserted"] == 2
+    assert stats_2["raw_inserted"] == 0
+    assert stats_2["raw_duplicate"] == 2
+    assert stats_2["cleaned_inserted"] == 2
+    assert stats_2["cleaned_duplicate"] == 0
+    assert scalar(loader_conn, "SELECT COUNT(*) FROM raw_reviews") == 2
+    assert scalar(loader_conn, "SELECT COUNT(*) FROM cleaned_reviews") == 4
+    assert scalar(
+        loader_conn,
+        """
+        SELECT COUNT(DISTINCT cleaning_version)
+        FROM cleaned_reviews
+        """,
+    ) == 2
+
+
 def run_loader_batch(
     conn,
     rows: list[dict[str, str]],
     clean_rows: list[dict[str, str]] | None = None,
+    cleaning_version: str = "test_clean_v1",
+    record_exclusions: bool = True,
 ) -> tuple[str, dict[str, int]]:
     source_id = upsert_source(conn)
     args = SimpleNamespace(
@@ -242,15 +310,16 @@ def run_loader_batch(
         conn,
         run_id=run_id,
         rows=rows if clean_rows is None else clean_rows,
-        cleaning_version="test_clean_v1",
+        cleaning_version=cleaning_version,
         stats=stats,
     )
-    record_cleaning_exclusions(
-        conn,
-        run_id=run_id,
-        clean_rows=rows if clean_rows is None else clean_rows,
-        stats=stats,
-    )
+    if record_exclusions:
+        record_cleaning_exclusions(
+            conn,
+            run_id=run_id,
+            clean_rows=rows if clean_rows is None else clean_rows,
+            stats=stats,
+        )
     update_ingestion_run(
         conn,
         run_id=run_id,
