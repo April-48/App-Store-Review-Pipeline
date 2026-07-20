@@ -6,17 +6,39 @@ cd "$PROJECT_DIR"
 
 mkdir -p logs
 
-if [[ ! -x ".venv/bin/python" ]]; then
+PYTHON=".venv/bin/python"
+DB_LOAD_ENABLED="${DB_LOAD_ENABLED:-1}"
+DB_LOAD_SUMMARY="${DB_LOAD_SUMMARY:-outputs/db_load_summary.json}"
+DB_BATCH_SIZE="${DB_BATCH_SIZE:-}"
+
+if [[ ! -x "$PYTHON" ]]; then
   echo "Missing .venv. Run setup from README.md first." >&2
   exit 1
 fi
 
-".venv/bin/python" scripts/collect_reviews.py \
+"$PYTHON" scripts/collect_reviews.py \
   --append \
   --per-app 50 \
   --max-pages 2 \
   --max-new-reviews 1000 \
   --sleep 0.35
 
-".venv/bin/python" scripts/clean_reviews.py
-".venv/bin/python" scripts/analyze_reviews.py
+"$PYTHON" scripts/clean_reviews.py
+
+if [[ "$DB_LOAD_ENABLED" != "0" ]]; then
+  db_load_cmd=(
+    "$PYTHON"
+    -m appstore_pipeline.db.load_reviews
+    --raw-csv data/raw/apple_reviews_raw.csv
+    --clean-csv data/processed/apple_reviews_clean.csv
+    --summary-out "$DB_LOAD_SUMMARY"
+  )
+
+  if [[ -n "$DB_BATCH_SIZE" ]]; then
+    db_load_cmd+=(--batch-size "$DB_BATCH_SIZE")
+  fi
+
+  "${db_load_cmd[@]}"
+fi
+
+"$PYTHON" scripts/analyze_reviews.py

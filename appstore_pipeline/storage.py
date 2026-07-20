@@ -143,6 +143,23 @@ def read_jsonl(path: str) -> list[dict[str, Any]]:
     return records
 
 
+def read_json_records(path: str) -> list[dict[str, Any]]:
+    in_path = Path(path)
+    if in_path.suffix.lower() != ".json":
+        return read_jsonl(path)
+    if not in_path.exists():
+        return []
+
+    with in_path.open("r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    if isinstance(data, list):
+        return [record for record in data if isinstance(record, dict)]
+    if isinstance(data, dict) and isinstance(data.get("reviews"), list):
+        return [record for record in data["reviews"] if isinstance(record, dict)]
+    raise ValueError(f"Expected a JSON array or reviews list in {path}.")
+
+
 def write_jsonl(path: str, records: list[dict[str, Any]]) -> None:
     out_path = Path(path)
     out_path.parent.mkdir(parents=True, exist_ok=True)

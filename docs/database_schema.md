@@ -22,6 +22,7 @@ The goal of this schema is to move the Apple App Store review pipeline from file
 - One `ingestion_run` can collect many `raw_reviews`.
 - One `raw_review` can produce one or more `cleaned_reviews`.
 - One `raw_review` or `cleaned_review` can have multiple `review_quality_flags`.
+- One `ingestion_run` can have many `ingestion_errors` for failed, duplicate, missing, or excluded rows.
 
 ## Tables
 
@@ -45,6 +46,8 @@ Tracks each collection run. This makes the pipeline traceable because each revie
 
 Run metadata includes the trigger type, config path or hash, git commit SHA, collection limits, row counts, status, and error message. This allows later debugging when a dataset changes between runs.
 
+The integration loader also records counters for inserted raw rows, cleaned rows, duplicate rows, excluded rows, failed rows, and generated quality flags. These counters make repeated collection/loading tests easier to audit.
+
 ### raw_reviews
 
 Stores immutable raw review records. These records should not be overwritten by cleaning logic.
@@ -63,6 +66,14 @@ Stores data quality issues such as missing title, very short text, invalid ratin
 
 Flags can be attached to a raw review or a cleaned review. The schema requires at least one of those references so flags remain traceable.
 
+Quality flags are deduplicated per review, flag type, and field name, so repeated database loads do not create repeated flag rows for the same issue.
+
+### ingestion_errors
+
+Stores records that could not be inserted normally or were intentionally excluded. This includes validation failures, duplicate review IDs, duplicate content hashes, cleaned rows that cannot be linked back to raw rows, and unexpected database insert failures.
+
+Each error is tied to an `ingestion_run` and may also reference an app or raw review. The table keeps the external review ID, pipeline stage, error type, severity, error message, and raw payload so failed or excluded records remain visible after the batch completes.
+
 ## Deduplication Logic
 
 The schema uses two levels of deduplication.
@@ -73,6 +84,38 @@ Second, the schema stores a `content_hash` for each raw review. This hash is bas
 
 The deduplication rules are implemented as database-level unique indexes so recurring ingestion is safer even if application code retries or runs more than once.
 
+During loading, duplicate rows are handled idempotently with `ON CONFLICT DO NOTHING`. The loader then looks up the existing raw review and writes a diagnostic row to `ingestion_errors` with either `duplicate_review_id` or `duplicate_content`.
+
+## Apple App Store Integration Flow
+
+The database integration connects the existing Apple App Store collection and cleaning workflow to PostgreSQL:
+
+```text
+Apple App Store API / RSS
+        -> raw JSONL and CSV snapshot
+        -> Python cleaning and validation
+        -> PostgreSQL source/app metadata
+        -> ingestion run tracking
+        -> raw review insert
+        -> cleaned review insert or skip
+        -> quality flags and ingestion errors
+        -> JSON load summary
+```
+
+The recommended first test is a controlled batch:
+
+```bash
+python -m appstore_pipeline.db.load_reviews \
+  --raw-csv data/raw/apple_reviews_raw.csv \
+  --clean-csv data/processed/apple_reviews_clean.csv \
+  --batch-size 100
+```
+
+After the controlled batch succeeds, run the same command again. The second run
+should create a new `ingestion_runs` record, count existing reviews as
+duplicates, avoid increasing `raw_reviews`, avoid increasing `cleaned_reviews`,
+and preserve existing table relationships.
+
 ## Design Trade-offs
 
 This schema is more complex than one flat CSV-style review table. However, it provides stronger traceability and makes the pipeline easier to extend.
@@ -80,6 +123,8 @@ This schema is more complex than one flat CSV-style review table. However, it pr
 Raw and cleaned reviews are stored separately. This uses more storage, but it keeps the original collected data auditable.
 
 Deduplication is enforced with database-level unique indexes instead of only relying on Python code. This makes recurring ingestion safer.
+
+The loader records duplicate rows in `ingestion_errors` even though duplicates are expected during repeated ingestion. This adds some diagnostic volume, but it gives each run a clear audit trail.
 
 The schema starts with direct SQL instead of a migration framework. That keeps the first design review easy to read. A future phase can introduce Alembic once the schema begins evolving across versions.
 
