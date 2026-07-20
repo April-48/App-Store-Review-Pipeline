@@ -97,7 +97,7 @@ Apple App Store API / RSS
         -> PostgreSQL source/app metadata
         -> ingestion run tracking
         -> raw review insert
-        -> cleaned review upsert
+        -> cleaned review insert or skip
         -> quality flags and ingestion errors
         -> JSON load summary
 ```
@@ -111,7 +111,10 @@ python -m appstore_pipeline.db.load_reviews \
   --batch-size 100
 ```
 
-After the controlled batch succeeds, run the same command again. The second run should create a new `ingestion_runs` record, count existing reviews as duplicates, avoid increasing `raw_reviews`, and preserve existing table relationships.
+After the controlled batch succeeds, run the same command again. The second run
+should create a new `ingestion_runs` record, count existing reviews as
+duplicates, avoid increasing `raw_reviews`, avoid increasing `cleaned_reviews`,
+and preserve existing table relationships.
 
 ## Design Trade-offs
 

@@ -28,7 +28,8 @@ Apple App Store -> raw snapshot -> cleaning -> PostgreSQL -> validation summary 
 │   ├── schema.sql
 │   └── README.md
 ├── docs/
-│   └── database_schema.md
+│   ├── database_schema.md
+│   └── database_integration_test_report.md
 ├── appstore_pipeline/
 │   ├── apple_api.py
 │   ├── collector.py
@@ -191,7 +192,10 @@ Start PostgreSQL:
 
 ```bash
 docker compose up -d
-psql postgresql://appstore_user:appstore_password@localhost:5432/appstore_reviews -f db/schema.sql
+
+psql \
+  postgresql://appstore_user:appstore_password@localhost:5432/appstore_reviews \
+  -f db/schema.sql
 ```
 
 Run a controlled batch first:
@@ -211,12 +215,44 @@ The loader records:
 - source, app, and category metadata
 - ingestion run status and row counters
 - immutable raw review records
-- cleaned review records linked to raw reviews
+- newly inserted cleaned review records linked to raw reviews
 - quality flags for missing or low-quality fields
 - duplicate, missing, excluded, and failed rows in `ingestion_errors`
 - JSON load summary in `outputs/db_load_summary.json`
 
 Helpful validation queries are documented in [db/README.md](db/README.md).
+
+## Controlled PostgreSQL E2E Test
+
+Use the fixed controlled fixture when you need to prove the database path without
+depending on live Apple API results:
+
+```bash
+.venv/bin/python scripts/clean_reviews.py \
+  --raw-csv data/e2e_test/apple_reviews_raw.csv \
+  --raw-jsonl-fallback tests/fixtures/controlled_reviews.json \
+  --clean-out data/e2e_test/apple_reviews_clean.csv \
+  --summary-out data/e2e_test/cleaning_summary.csv
+```
+
+Initialize a clean test database, then run the loader:
+
+```bash
+.venv/bin/python -m appstore_pipeline.db.load_reviews \
+  --raw-csv data/e2e_test/apple_reviews_raw.csv \
+  --clean-csv data/e2e_test/apple_reviews_clean.csv \
+  --cleaning-version controlled_clean_v1 \
+  --config-path config/e2e_test.yaml \
+  --target-reviews 50 \
+  --per-app 20 \
+  --max-pages 1 \
+  --summary-out data/e2e_test/load_first.json
+```
+
+Run the exact same loader command again against the same database. The repeated
+run should create one more `ingestion_runs` row while leaving `raw_reviews`,
+`cleaned_reviews`, and `review_quality_flags` unchanged. The recorded result is
+in [docs/database_integration_test_report.md](docs/database_integration_test_report.md).
 
 ## Incremental Ingestion
 

@@ -30,7 +30,8 @@ def main() -> None:
     engine = create_engine(database_url)
 
     raw_rows = read_csv(args.raw_csv)
-    clean_rows = read_csv(args.clean_csv) if args.clean_csv and args.clean_csv.exists() else []
+    clean_csv_exists = bool(args.clean_csv and args.clean_csv.exists())
+    clean_rows = read_csv(args.clean_csv) if clean_csv_exists else []
     raw_rows, clean_rows = apply_batch_limit(
         raw_rows=raw_rows,
         clean_rows=clean_rows,
@@ -60,13 +61,20 @@ def main() -> None:
             cleaning_version=args.cleaning_version,
             stats=stats,
         )
+        if clean_csv_exists:
+            record_cleaning_exclusions(
+                conn,
+                run_id=run_id,
+                clean_rows=clean_rows,
+                stats=stats,
+            )
         status = load_status(stats)
         update_ingestion_run(
             conn,
             run_id=run_id,
             status=status,
             rows_inserted=stats["raw_inserted"],
-            rows_cleaned=stats["cleaned_upserted"],
+            rows_cleaned=stats["cleaned_inserted"],
             rows_duplicate=stats["raw_duplicate"],
             rows_excluded=(
                 stats["raw_duplicate"]
@@ -93,7 +101,8 @@ def main() -> None:
         f"raw_inserted={stats['raw_inserted']} "
         f"raw_duplicates={stats['raw_duplicate']} "
         f"raw_failed={stats['raw_failed']} "
-        f"cleaned_upserted={stats['cleaned_upserted']} "
+        f"cleaned_inserted={stats['cleaned_inserted']} "
+        f"cleaned_duplicates={stats['cleaned_duplicate']} "
         f"ingestion_errors={stats['ingestion_errors']} "
         f"summary={args.summary_out}"
     )
@@ -183,6 +192,8 @@ def new_load_stats() -> dict[str, int]:
         "raw_duplicate": 0,
         "raw_excluded": 0,
         "raw_failed": 0,
+        "cleaned_inserted": 0,
+        "cleaned_duplicate": 0,
         "cleaned_upserted": 0,
         "cleaned_excluded": 0,
         "cleaned_failed": 0,
@@ -709,18 +720,22 @@ def load_cleaned_reviews(
                     error_message="Cleaned review could not be linked to a raw review row.",
                 )
                 continue
-            cleaned_id = upsert_cleaned_review(
+            cleaned_id, inserted = insert_cleaned_review(
                 conn,
                 raw_review_id=raw_review_id,
                 row=row,
                 cleaning_version=cleaning_version,
             )
-            stats["quality_flags"] += create_cleaned_quality_flags(
-                conn,
-                cleaned_review_id=cleaned_id,
-                row=row,
-            )
-            stats["cleaned_upserted"] += 1
+            if inserted:
+                stats["quality_flags"] += create_cleaned_quality_flags(
+                    conn,
+                    cleaned_review_id=cleaned_id,
+                    row=row,
+                )
+                stats["cleaned_inserted"] += 1
+                stats["cleaned_upserted"] += 1
+            else:
+                stats["cleaned_duplicate"] += 1
         except Exception as exc:
             stats["cleaned_failed"] += 1
             stats["ingestion_errors"] += record_ingestion_error(
@@ -733,6 +748,65 @@ def load_cleaned_reviews(
                 error_message=str(exc),
             )
     return stats
+
+
+def record_cleaning_exclusions(
+    conn: Connection,
+    *,
+    run_id: str,
+    clean_rows: list[dict[str, str]],
+    stats: dict[str, int],
+) -> int:
+    clean_identities = {review_identity(row) for row in clean_rows}
+    result = conn.execute(
+        text(
+            """
+            SELECT raw_review_id, app_id, raw_payload
+            FROM raw_reviews
+            WHERE run_id = :run_id
+            ORDER BY raw_review_id
+            """
+        ),
+        {"run_id": run_id},
+    )
+
+    recorded = 0
+    for raw_review_id, app_id, raw_payload in result:
+        row = decode_raw_payload(raw_payload)
+        if review_identity(row) in clean_identities:
+            continue
+        stats["cleaned_excluded"] += 1
+        stats["ingestion_errors"] += record_ingestion_error(
+            conn,
+            run_id=run_id,
+            app_id=int(app_id),
+            raw_review_id=int(raw_review_id),
+            row=row,
+            pipeline_stage="cleaning",
+            error_type="excluded_from_clean_output",
+            severity="warning",
+            error_message=(
+                "Raw review was preserved but did not appear in the cleaned output."
+            ),
+        )
+        recorded += 1
+    return recorded
+
+
+def decode_raw_payload(raw_payload: Any) -> dict[str, str]:
+    if isinstance(raw_payload, dict):
+        return {
+            str(key): "" if value is None else str(value)
+            for key, value in raw_payload.items()
+        }
+    if isinstance(raw_payload, str):
+        decoded = json.loads(raw_payload)
+        if isinstance(decoded, dict):
+            return {
+                str(key): "" if value is None else str(value)
+                for key, value in decoded.items()
+            }
+    raise ValueError("raw_payload must decode to a JSON object.")
 
 
 def lookup_app_id(conn: Connection, row: dict[str, str]) -> int | None:
@@ -756,13 +830,13 @@ def lookup_app_id(conn: Connection, row: dict[str, str]) -> int | None:
     return int(found) if found is not None else None
 
 
-def upsert_cleaned_review(
+def insert_cleaned_review(
     conn: Connection,
     *,
     raw_review_id: int,
     row: dict[str, str],
     cleaning_version: str,
-) -> int:
+) -> tuple[int, bool]:
     cleaned_text = cell(row, "review_text")
     result = conn.execute(
         text(
@@ -791,16 +865,7 @@ def upsert_cleaned_review(
                 :word_count,
                 :is_valid
             )
-            ON CONFLICT (raw_review_id, cleaning_version) DO UPDATE
-            SET cleaned_title = EXCLUDED.cleaned_title,
-                cleaned_text = EXCLUDED.cleaned_text,
-                normalized_review_date = EXCLUDED.normalized_review_date,
-                normalized_rating = EXCLUDED.normalized_rating,
-                normalized_version = EXCLUDED.normalized_version,
-                text_length = EXCLUDED.text_length,
-                word_count = EXCLUDED.word_count,
-                is_valid = EXCLUDED.is_valid,
-                cleaned_at = NOW()
+            ON CONFLICT (raw_review_id, cleaning_version) DO NOTHING
             RETURNING cleaned_review_id
             """
         ),
@@ -817,7 +882,42 @@ def upsert_cleaned_review(
             "is_valid": bool(cleaned_text),
         },
     )
-    return int(result.scalar_one())
+    inserted_id = result.scalar_one_or_none()
+    if inserted_id is not None:
+        return int(inserted_id), True
+
+    existing_id = find_cleaned_review_id(
+        conn,
+        raw_review_id=raw_review_id,
+        cleaning_version=cleaning_version,
+    )
+    if existing_id is None:
+        raise RuntimeError("Cleaned review insert skipped but existing row was not found.")
+    return existing_id, False
+
+
+def find_cleaned_review_id(
+    conn: Connection,
+    *,
+    raw_review_id: int,
+    cleaning_version: str,
+) -> int | None:
+    result = conn.execute(
+        text(
+            """
+            SELECT cleaned_review_id
+            FROM cleaned_reviews
+            WHERE raw_review_id = :raw_review_id
+              AND cleaning_version = :cleaning_version
+            """
+        ),
+        {
+            "raw_review_id": raw_review_id,
+            "cleaning_version": cleaning_version,
+        },
+    )
+    found = result.scalar_one_or_none()
+    return int(found) if found is not None else None
 
 
 def create_raw_quality_flags(

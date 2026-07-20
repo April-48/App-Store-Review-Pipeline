@@ -1,0 +1,23 @@
+apps:
+  - app_id: "6448311069"
+    app_name: ChatGPT
+    category: Productivity
+    country: us
+
+  - app_id: "1232780281"
+    app_name: Notion
+    category: Productivity
+    country: us
+
+  - app_id: "886427730"
+    app_name: Coinbase
+    category: Finance
+    country: us
+
+reviews_per_app: 20
+target_reviews: 50
+max_pages: 1
+output_directory: data/e2e_test
+raw_fixture: tests/fixtures/controlled_reviews.json
+raw_csv: data/e2e_test/apple_reviews_raw.csv
+clean_csv: data/e2e_test/apple_reviews_clean.csv

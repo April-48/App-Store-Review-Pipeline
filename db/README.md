@@ -13,7 +13,9 @@ docker compose up -d
 Apply the schema:
 
 ```bash
-psql postgresql://appstore_user:appstore_password@localhost:5432/appstore_reviews -f db/schema.sql
+psql \
+  postgresql://appstore_user:appstore_password@localhost:5432/appstore_reviews \
+  -f db/schema.sql
 ```
 
 Check the tables:
@@ -76,7 +78,8 @@ The loader now performs the database-backed ingestion step after collection and 
 - upserts app and category metadata
 - creates an `ingestion_runs` row for each load
 - inserts immutable raw reviews into `raw_reviews`
-- upserts cleaned reviews into `cleaned_reviews`
+- inserts newly seen cleaned reviews into `cleaned_reviews`
+- skips cleaned reviews that already exist for the same raw review and cleaning version
 - writes record-level quality flags into `review_quality_flags`
 - records duplicate, missing, excluded, and failed rows in `ingestion_errors`
 - writes a JSON load summary under `outputs/db_load_summary.json`
@@ -103,6 +106,35 @@ ORDER BY COUNT(*) DESC;
 SELECT COUNT(*) AS raw_reviews FROM raw_reviews;
 SELECT COUNT(*) AS cleaned_reviews FROM cleaned_reviews;
 ```
+
+## Controlled E2E Verification
+
+The repository includes a fixed 50-record controlled fixture for repeatable
+PostgreSQL integration checks:
+
+```bash
+python scripts/clean_reviews.py \
+  --raw-csv data/e2e_test/apple_reviews_raw.csv \
+  --raw-jsonl-fallback tests/fixtures/controlled_reviews.json \
+  --clean-out data/e2e_test/apple_reviews_clean.csv \
+  --summary-out data/e2e_test/cleaning_summary.csv
+
+python -m appstore_pipeline.db.load_reviews \
+  --raw-csv data/e2e_test/apple_reviews_raw.csv \
+  --clean-csv data/e2e_test/apple_reviews_clean.csv \
+  --cleaning-version controlled_clean_v1 \
+  --config-path config/e2e_test.yaml \
+  --target-reviews 50 \
+  --per-app 20 \
+  --max-pages 1 \
+  --summary-out data/e2e_test/load_first.json
+```
+
+Run the loader command a second time against the same database. The expected
+behavior is a new `ingestion_runs` row, zero new `raw_reviews`, zero new
+`cleaned_reviews`, zero new `review_quality_flags`, and duplicate diagnostics in
+`ingestion_errors`. The latest checked results are documented in
+[../docs/database_integration_test_report.md](../docs/database_integration_test_report.md).
 
 ## Design Goal
 

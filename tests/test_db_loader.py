@@ -16,6 +16,7 @@ from appstore_pipeline.db.load_reviews import (
     load_raw_reviews,
     load_status,
     new_load_stats,
+    record_cleaning_exclusions,
     update_ingestion_run,
     upsert_source,
     validate_cleaned_row,
@@ -111,14 +112,16 @@ def test_repeated_database_load_is_idempotent(loader_conn) -> None:
         run_2, stats_2 = run_loader_batch(loader_conn, rows)
 
     assert stats_1["raw_inserted"] == 2
-    assert stats_1["cleaned_upserted"] == 2
+    assert stats_1["cleaned_inserted"] == 2
     assert stats_2["raw_inserted"] == 0
     assert stats_2["raw_duplicate"] == 2
-    assert stats_2["cleaned_upserted"] == 2
+    assert stats_2["cleaned_inserted"] == 0
+    assert stats_2["cleaned_duplicate"] == 2
     assert stats_2["ingestion_errors"] == 2
 
     assert scalar(loader_conn, "SELECT COUNT(*) FROM raw_reviews") == 2
     assert scalar(loader_conn, "SELECT COUNT(*) FROM cleaned_reviews") == 2
+    assert scalar(loader_conn, "SELECT COUNT(*) FROM review_quality_flags") == 0
     assert scalar(loader_conn, "SELECT COUNT(*) FROM ingestion_runs") == 2
     assert scalar(
         loader_conn,
@@ -149,7 +152,7 @@ def test_duplicate_content_is_excluded_and_recorded(loader_conn) -> None:
     ]
 
     with loader_conn.begin():
-        _, stats = run_loader_batch(loader_conn, rows, clean_rows=[])
+        _, stats = run_loader_batch(loader_conn, rows, clean_rows=[rows[0]])
 
     assert stats["raw_inserted"] == 1
     assert stats["raw_duplicate"] == 1
@@ -168,7 +171,7 @@ def test_invalid_raw_rows_are_recorded_without_breaking_the_batch(loader_conn) -
     ]
 
     with loader_conn.begin():
-        _, stats = run_loader_batch(loader_conn, rows, clean_rows=[])
+        _, stats = run_loader_batch(loader_conn, rows, clean_rows=[rows[0]])
 
     assert stats["raw_inserted"] == 1
     assert stats["raw_failed"] == 2
@@ -178,6 +181,33 @@ def test_invalid_raw_rows_are_recorded_without_breaking_the_batch(loader_conn) -
         loader_conn,
         "SELECT COUNT(*) FROM ingestion_errors WHERE pipeline_stage = 'validation'",
     ) == 2
+
+
+def test_raw_rows_excluded_by_cleaning_are_recorded(loader_conn) -> None:
+    rows = [
+        review_row(review_id="valid-review", review_text="Valid review text"),
+        review_row(review_id="empty-review", review_text=""),
+    ]
+    clean_rows = [rows[0]]
+
+    with loader_conn.begin():
+        _, stats = run_loader_batch(loader_conn, rows, clean_rows=clean_rows)
+
+    assert stats["raw_inserted"] == 2
+    assert stats["cleaned_inserted"] == 1
+    assert stats["cleaned_excluded"] == 1
+    assert stats["ingestion_errors"] == 1
+    assert scalar(loader_conn, "SELECT COUNT(*) FROM raw_reviews") == 2
+    assert scalar(loader_conn, "SELECT COUNT(*) FROM cleaned_reviews") == 1
+    assert scalar(
+        loader_conn,
+        """
+        SELECT COUNT(*)
+        FROM ingestion_errors
+        WHERE pipeline_stage = 'cleaning'
+          AND error_type = 'excluded_from_clean_output'
+        """,
+    ) == 1
 
 
 def run_loader_batch(
@@ -215,12 +245,18 @@ def run_loader_batch(
         cleaning_version="test_clean_v1",
         stats=stats,
     )
+    record_cleaning_exclusions(
+        conn,
+        run_id=run_id,
+        clean_rows=rows if clean_rows is None else clean_rows,
+        stats=stats,
+    )
     update_ingestion_run(
         conn,
         run_id=run_id,
         status=load_status(stats),
         rows_inserted=stats["raw_inserted"],
-        rows_cleaned=stats["cleaned_upserted"],
+        rows_cleaned=stats["cleaned_inserted"],
         rows_duplicate=stats["raw_duplicate"],
         rows_excluded=(
             stats["raw_duplicate"] + stats["raw_excluded"] + stats["cleaned_excluded"]

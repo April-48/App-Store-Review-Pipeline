@@ -11,7 +11,7 @@ from appstore_pipeline.models import CleaningConfig, CleaningResult
 from appstore_pipeline.storage import (
     DELIVERY_REVIEW_COLUMNS,
     ensure_parent,
-    read_jsonl,
+    read_json_records,
     to_delivery_review_record,
 )
 
@@ -64,7 +64,10 @@ def load_raw_reviews(raw_csv_path: str, jsonl_fallback_path: str) -> pd.DataFram
             f"No raw input found. Expected {raw_csv_path} or {jsonl_fallback_path}."
         )
 
-    records = [to_delivery_review_record(record) for record in read_jsonl(str(fallback))]
+    records = [
+        to_delivery_review_record(record)
+        for record in read_json_records(str(fallback))
+    ]
     df = pd.DataFrame(records, columns=DELIVERY_REVIEW_COLUMNS)
     ensure_parent(raw_csv_path)
     df.to_csv(raw_csv_path, index=False)
