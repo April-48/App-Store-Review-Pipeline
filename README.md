@@ -23,13 +23,15 @@ Apple App Store -> raw snapshot -> cleaning -> PostgreSQL -> validation summary 
 ├── docker-compose.yml
 ├── config/
 │   ├── apps.yaml
+│   ├── live_e2e_test.yaml
 │   └── app_queries.csv
 ├── db/
 │   ├── schema.sql
 │   └── README.md
 ├── docs/
 │   ├── database_schema.md
-│   └── database_integration_test_report.md
+│   ├── database_integration_test_report.md
+│   └── live_database_integration_test_report.md
 ├── appstore_pipeline/
 │   ├── apple_api.py
 │   ├── collector.py
@@ -66,6 +68,8 @@ The thin scripts in `scripts/` call reusable modules in `appstore_pipeline/`, so
 
 - [Main EDA report](reports/apple_app_store_reviews_eda.md)
 - [EDA findings summary](reports/appstore_eda_findings.md)
+- [Controlled PostgreSQL integration test](docs/database_integration_test_report.md)
+- [Small live PostgreSQL integration test](docs/live_database_integration_test_report.md)
 
 ## Database Schema Design
 
@@ -208,7 +212,11 @@ Run a controlled batch first:
   --summary-out outputs/db_load_summary.json
 ```
 
-Then repeat the same command to verify idempotent loading against the existing database. The second run should create a new ingestion run, count duplicate review IDs or repeated content, avoid duplicate raw review inserts, and keep `raw_reviews -> cleaned_reviews -> review_quality_flags` relationships intact.
+Then repeat the complete live workflow—collect into a second snapshot, clean
+that snapshot, and load it into the same database—to verify idempotency. The
+second load should create a new ingestion run, count duplicate review IDs or
+repeated content, avoid duplicate raw review inserts, and keep
+`raw_reviews -> cleaned_reviews -> review_quality_flags` relationships intact.
 
 The loader records:
 
