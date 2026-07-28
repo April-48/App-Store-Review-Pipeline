@@ -1,0 +1,16 @@
+apps:
+  - app_id: "6448311069"
+    app_name: ChatGPT
+    category: Productivity
+    country: us
+
+  - app_id: "324684580"
+    app_name: Spotify
+    category: Music
+    country: us
+
+target_reviews: 102
+reviews_per_app: 51
+max_pages: 2
+storefront: us
+output_directory: data/live_e2e_test

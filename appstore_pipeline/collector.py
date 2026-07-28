@@ -95,6 +95,7 @@ class ReviewCollector:
 
         write_jsonl(self.config.review_output_path, all_reviews)
         write_reviews_csv(self.config.raw_csv_output_path, all_reviews)
+        source_metrics = self._source_metrics()
         result = CollectionResult(
             run_started_at=run_started_at,
             run_finished_at=datetime.now(timezone.utc),
@@ -112,6 +113,7 @@ class ReviewCollector:
             output=self.config.review_output_path,
             raw_csv_output=self.config.raw_csv_output_path,
             metadata_output=self.config.metadata_output_path,
+            **source_metrics,
         )
         write_json(self.config.state_output_path, result.to_dict())
 
@@ -125,6 +127,24 @@ class ReviewCollector:
         )
         self._warn_if_fresh_run_under_target(total_reviews=len(all_reviews))
         return result
+
+    def _source_metrics(self) -> dict[str, int]:
+        default_metrics = {
+            "source_requests": 0,
+            "source_request_attempts": 0,
+            "source_request_successes": 0,
+            "source_request_failures": 0,
+            "source_not_found_responses": 0,
+            "app_lookup_requests": 0,
+            "review_page_requests": 0,
+            "review_pages_with_reviews": 0,
+            "review_pages_empty": 0,
+        }
+        metrics = getattr(self.client, "metrics", {})
+        return {
+            key: int(metrics.get(key, value))
+            for key, value in default_metrics.items()
+        }
 
     def _resolve_apps(self, seeds: list[Any]) -> list[dict[str, Any]]:
         logging.info(

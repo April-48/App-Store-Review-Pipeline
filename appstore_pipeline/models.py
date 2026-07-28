@@ -57,6 +57,15 @@ class CollectionResult:
     output: str
     raw_csv_output: str
     metadata_output: str
+    source_requests: int = 0
+    source_request_attempts: int = 0
+    source_request_successes: int = 0
+    source_request_failures: int = 0
+    source_not_found_responses: int = 0
+    app_lookup_requests: int = 0
+    review_page_requests: int = 0
+    review_pages_with_reviews: int = 0
+    review_pages_empty: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         result = asdict(self)

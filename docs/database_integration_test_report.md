@@ -191,10 +191,11 @@ The quality flags were created for rows that had missing or low-quality fields.
 The second load did not create new copies of these flags, which is the expected
 behavior.
 
-## Errors And Exclusions
+## Errors, Exclusions, And Duplicate-Skip Records
 
 The pipeline also saved records for rows that were invalid, excluded, or already
-loaded.
+loaded. In this section, duplicate rows from a repeated load should be read as
+expected skip records, not as true pipeline failures.
 
 | Stage | Reason | Count |
 | --- | --- | ---: |
@@ -206,7 +207,8 @@ loaded.
 
 The duplicate counts are higher after the second run because repeated rows are
 recorded as skipped duplicates. This is useful because it shows what happened in
-the second run instead of silently doing nothing.
+the second run instead of silently doing nothing. The true invalid input cases in
+this controlled fixture were the invalid rating and missing app ID rows.
 
 ## Relationship Checks
 

@@ -36,6 +36,17 @@ class AppleAppStoreClient:
         self.sleep_seconds = sleep_seconds
         self.retries = retries
         self.session = session or requests.Session()
+        self.metrics = {
+            "source_requests": 0,
+            "source_request_attempts": 0,
+            "source_request_successes": 0,
+            "source_request_failures": 0,
+            "source_not_found_responses": 0,
+            "app_lookup_requests": 0,
+            "review_page_requests": 0,
+            "review_pages_with_reviews": 0,
+            "review_pages_empty": 0,
+        }
         self.headers = {
             "User-Agent": (
                 "Mozilla/5.0 AppleWebKit/537.36 AppStoreReviewsEDA/1.0"
@@ -43,6 +54,7 @@ class AppleAppStoreClient:
         }
 
     def resolve_app(self, seed: AppSeed, country: str) -> dict[str, Any] | None:
+        self.metrics["app_lookup_requests"] += 1
         if seed.app_id:
             data = self._request_json(
                 LOOKUP_URL,
@@ -100,12 +112,15 @@ class AppleAppStoreClient:
                 page=page,
                 app_id=app["app_id"],
             )
+            self.metrics["review_page_requests"] += 1
             data = self._request_json(url)
             entries = nested_get(data or {}, ["feed", "entry"], [])
             if isinstance(entries, dict):
                 entries = [entries]
             if not entries:
+                self.metrics["review_pages_empty"] += 1
                 break
+            self.metrics["review_pages_with_reviews"] += 1
 
             page_reviews = 0
             for entry in entries:
@@ -135,8 +150,10 @@ class AppleAppStoreClient:
         params: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         last_error: Exception | None = None
+        self.metrics["source_requests"] += 1
 
         for attempt in range(1, self.retries + 1):
+            self.metrics["source_request_attempts"] += 1
             try:
                 response = self.session.get(
                     url,
@@ -146,10 +163,13 @@ class AppleAppStoreClient:
                 )
                 if response.status_code in {403, 404}:
                     logging.debug("HTTP %s for %s", response.status_code, response.url)
+                    self.metrics["source_not_found_responses"] += 1
                     return None
                 response.raise_for_status()
                 time.sleep(self.sleep_seconds)
-                return response.json()
+                data = response.json()
+                self.metrics["source_request_successes"] += 1
+                return data
             except (requests.RequestException, json.JSONDecodeError) as exc:
                 last_error = exc
                 wait = self.sleep_seconds * attempt * 2
@@ -157,6 +177,7 @@ class AppleAppStoreClient:
                 time.sleep(wait)
 
         logging.warning("Giving up on %s: %s", url, last_error)
+        self.metrics["source_request_failures"] += 1
         return None
 
 

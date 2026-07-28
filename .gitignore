@@ -8,6 +8,7 @@ data/raw/*
 !data/raw/apple_reviews_raw.csv
 !data/raw/collection_state.json
 data/e2e_test/
+data/live_e2e_test/
 data/processed/*
 !data/processed/apple_reviews_clean.csv
 !data/processed/apple_reviews_analyzed.csv
